@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>X射线成像知识图谱</title>
+    <script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.4.3/echarts.min.js"></script>
+    <script src="https://cdn.bootcdn.net/ajax/libs/axios/1.6.8/axios.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Microsoft YaHei', sans-serif;
+        }
+        body {
+            background-color: #f5f7fa;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 2px 15px rgba(0,0,0,0.05);
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #42b983, #359469);
+            color: white;
+            padding: 20px 30px;
+            text-align: center;
+        }
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+        .header p {
+            font-size: 16px;
+            opacity: 0.9;
+        }
+        .search-bar {
+            padding: 20px 30px;
+            background: white;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+        .search-input {
+            flex: 1;
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        .search-input:focus {
+            outline: none;
+            border-color: #42b983;
+            box-shadow: 0 0 0 2px rgba(66,185,131,0.1);
+        }
+        .search-btn {
+            padding: 12px 30px;
+            background: #42b983;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        .search-btn:hover {
+            background: #359469;
+        }
+        .label-select {
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 16px;
+            background: white;
+            transition: border-color 0.3s;
+        }
+        .label-select:focus {
+            outline: none;
+            border-color: #42b983;
+        }
+        .graph-container {
+            width: 100%;
+            height: 80vh;
+            padding: 30px;
+        }
+        #xray-graph {
+            width: 100%;
+            height: 100%;
+            border-radius: 8px;
+            border: 1px solid #eee;
+        }
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        .modal.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .modal-content {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            width: 400px;
+            max-width: 90%;
+            box-shadow: 0 5px 25px rgba(0,0,0,0.15);
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 15px;
+        }
+        .modal-header h3 {
+            font-size: 20px;
+            color: #333;
+        }
+        .close-btn {
+            font-size: 24px;
+            color: #999;
+            cursor: pointer;
+            transition: color 0.3s;
+        }
+        .close-btn:hover {
+            color: #333;
+        }
+        .modal-body p {
+            margin-bottom: 15px;
+            font-size: 16px;
+            color: #666;
+        }
+        .modal-body strong {
+            color: #333;
+            margin-right: 8px;
+        }
+        .footer {
+            padding: 15px 30px;
+            text-align: center;
+            color: #999;
+            font-size: 14px;
+            border-top: 1px solid #eee;
+        }
+        @media (max-width: 768px) {
+            .search-bar {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .graph-container {
+                padding: 15px;
+                height: 70vh;
+            }
+            .header h1 {
+                font-size: 24px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 头部 -->
+        <div class="header">
+            <h1>X射线成像知识图谱</h1>
+            <p>基于X射线成像原理PPT构建 | 支持实体查询、关系高亮、类型筛选</p>
+        </div>
+
+        <!-- 搜索筛选区 -->
+        <div class="search-bar">
+            <input type="text" class="search-input" id="searchInput" placeholder="搜索实体（如X线管、高压发生器、透视成像）" value="X线管">
+            <button class="search-btn" id="searchBtn">查询</button>
+            <select class="label-select" id="labelSelect">
+                <option value="">所有实体类型</option>
+                <option value="设备部件">设备部件</option>
+                <option value="技术参数">技术参数</option>
+                <option value="成像方式">成像方式</option>
+                <option value="物理特性">物理特性</option>
+                <option value="电路类型">电路类型</option>
+                <option value="材料">材料</option>
+                <option value="辐射效应">辐射效应</option>
+                <option value="发展阶段">发展阶段</option>
+            </select>
+        </div>
+
+        <!-- 图谱可视化区 -->
+        <div class="graph-container">
+            <div id="xray-graph"></div>
+        </div>
+
+        <!-- 关系详情弹窗 -->
+        <div class="modal" id="relationModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>关系详情</h3>
+                    <span class="close-btn" id="closeModal">&times;</span>
+                </div>
+                <div class="modal-body">
+                    <p><strong>头实体：</strong><span id="modalHead"></span></p>
+                    <p><strong>关系：</strong><span id="modalRelation"></span></p>
+                    <p><strong>尾实体：</strong><span id="modalTail"></span></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部 -->
+        <div class="footer">
+            数据来源：X射线成像原理PPT | 技术支持：ECharts + JavaScript
+        </div>
+    </div>
+
+    <script>
+        // 初始化全局变量
+        let myChart = null;
+        const graphData = { nodes: [], links: [] };
+        const baseData = {
+            // 基于PPT提取的完整实体关系数据
+            nodes: [
+                // 设备部件
+                { name: "X线管", label: "设备部件", size: 35 },
+                { name: "阴极", label: "设备部件", size: 30 },
+                { name: "阳极", label: "设备部件", size: 30 },
+                { name: "玻璃壳", label: "设备部件", size: 25 },
+                { name: "灯丝", label: "设备部件", size: 25 },
+                { name: "集射电极", label: "设备部件", size: 25 },
+                { name: "靶面", label: "设备部件", size: 25 },
+                { name: "阳极头", label: "设备部件", size: 25 },
+                { name: "阳极柄", label: "设备部件", size: 25 },
+                { name: "高压发生器", label: "设备部件", size: 35 },
+                { name: "高压变压器", label: "设备部件", size: 30 },
+                { name: "灯丝变压器", label: "设备部件", size: 30 },
+                { name: "高压整流器", label: "设备部件", size: 30 },
+                { name: "高压电缆", label: "设备部件", size: 25 },
+                { name: "控制台", label: "设备部件", size: 35 },
+                { name: "荧光屏", label: "设备部件", size: 25 },
+                { name: "胶片", label: "设备部件", size: 25 },
+                { name: "滤线栅", label: "设备部件", size: 25 },
+                { name: "限束器", label: "设备部件", size: 25 },
+                { name: "患者支撑装置", label: "设备部件", size: 25 },
+                { name: "旋转阳极X线管", label: "设备部件", size: 30 },
+                { name: "固定阳极X线管", label: "设备部件", size: 30 },
+                { name: "软X线管", label: "设备部件", size: 25 },
+                { name: "CT用X线管", label: "设备部件", size: 25 },
+                
+                // 技术参数
+                { name: "管电压", label: "技术参数", size: 25 },
+                { name: "管电流", label: "技术参数", size: 25 },
+                { name: "曝光时间", label: "技术参数", size: 25 },
+                { name: "毫安秒", label: "技术参数", size: 25 },
+                { name: "半价层", label: "技术参数", size: 25 },
+                { name: "焦点尺寸", label: "技术参数", size: 25 },
+                { name: "阳极转速", label: "技术参数", size: 25 },
+                { name: "热容量", label: "技术参数", size: 25 },
+                
+                // 成像方式
+                { name: "X线透视", label: "成像方式", size: 30 },
+                { name: "X线摄影", label: "成像方式", size: 30 },
+                { name: "造影检查", label: "成像方式", size: 30 },
+                { name: "CT扫描", label: "成像方式", size: 30 },
+                { name: "数字摄影", label: "成像方式", size: 25 },
+                
+                // 物理特性
+                { name: "穿透性", label: "物理特性", size: 25 },
+                { name: "荧光作用", label: "物理特性", size: 25 },
+                { name: "感光作用", label: "物理特性", size: 25 },
+                { name: "电离效应", label: "物理特性", size: 25 },
+                { name: "着色作用", label: "物理特性", size: 25 },
+                { name: "韧致辐射", label: "物理特性", size: 25 },
+                { name: "特征辐射", label: "物理特性", size: 25 },
+                { name: "光电效应", label: "物理特性", size: 25 },
+                { name: "康普顿效应", label: "物理特性", size: 25 },
+                
+                // 电路类型
+                { name: "电源电路", label: "电路类型", size: 25 },
+                { name: "灯丝加热电路", label: "电路类型", size: 25 },
+                { name: "高压发生电路", label: "电路类型", size: 25 },
+                { name: "控制电路", label: "电路类型", size: 25 },
+                { name: "限时电路", label: "电路类型", size: 25 },
+                { name: "自动曝光控制电路", label: "电路类型", size: 25 },
+                
+                // 材料
+                { name: "钨", label: "材料", size: 20 },
+                { name: "铼钨合金", label: "材料", size: 20 },
+                { name: "无氧铜", label: "材料", size: 20 },
+                { name: "硫酸钡", label: "材料", size: 20 },
+                { name: "钼", label: "材料", size: 20 },
+                { name: "玻璃", label: "材料", size: 20 },
+                { name: "陶瓷", label: "材料", size: 20 },
+                
+                // 辐射效应
+                { name: "生物效应", label: "辐射效应", size: 25 },
+                { name: "致癌效应", label: "辐射效应", size: 25 },
+                { name: "遗传效应", label: "辐射效应", size: 25 },
+                { name: "组织损伤", label: "辐射效应", size: 25 },
+                
+                // 发展阶段
+                { name: "气体X线管时代", label: "发展阶段", size: 25 },
+                { name: "热电子X线管时代", label: "发展阶段", size: 25 },
+                { name: "防电击设备时代", label: "发展阶段", size: 25 },
+                { name: "现代化控制时代", label: "发展阶段", size: 25 }
+            ],
+            links: [
+                // 设备组成关系
+                { source: "X线管", target: "阴极", relation: "由...组成" },
+                { source: "X线管", target: "阳极", relation: "由...组成" },
+                { source: "X线管", target: "玻璃壳", relation: "由...组成" },
+                { source: "阴极", target: "灯丝", relation: "由...组成" },
+                { source: "阴极", target: "集射电极", relation: "由...组成" },
+                { source: "阳极", target: "靶面", relation: "由...组成" },
+                { source: "阳极", target: "阳极头", relation: "由...组成" },
+                { source: "阳极", target: "阳极柄", relation: "由...组成" },
+                { source: "高压发生器", target: "高压变压器", relation: "由...组成" },
+                { source: "高压发生器", target: "灯丝变压器", relation: "由...组成" },
+                { source: "高压发生器", target: "高压整流器", relation: "由...组成" },
+                { source: "高压发生器", target: "高压电缆", relation: "由...组成" },
+                { source: "控制台", target: "电源电路", relation: "包含" },
+                { source: "控制台", target: "灯丝加热电路", relation: "包含" },
+                { source: "控制台", target: "高压发生电路", relation: "包含" },
+                { source: "控制台", target: "控制电路", relation: "包含" },
+                { source: "旋转阳极X线管", target: "阳极", relation: "由...组成" },
+                { source: "固定阳极X线管", target: "阳极", relation: "由...组成" },
+                { source: "靶面", target: "钨", relation: "由...制成" },
+                { source: "靶面", target: "铼钨合金", relation: "由...制成" },
+                { source: "阳极头", target: "无氧铜", relation: "由...制成" },
+                { source: "玻璃壳", target: "玻璃", relation: "由...制成" },
+                { source: "金属陶瓷大功率X线管", target: "陶瓷", relation: "由...制成" },
+                
+                // 功能关系
+                { source: "X线透视", target: "荧光屏", relation: "使用" },
+                { source: "X线摄影", target: "胶片", relation: "使用" },
+                { source: "造影检查", target: "硫酸钡", relation: "使用" },
+                { source: "CT扫描", target: "CT用X线管", relation: "使用" },
+                { source: "软X线管", target: "钼", relation: "由...制成" },
+                { source: "滤线栅", target: "康普顿效应", relation: "减少" },
+                { source: "限束器", target: "射线野", relation: "控制" },
+                { source: "高压变压器", target: "管电压", relation: "提供" },
+                { source: "灯丝变压器", target: "灯丝", relation: "加热" },
+                { source: "灯丝", target: "电子", relation: "发射" },
+                { source: "阳极", target: "X射线", relation: "产生" },
+                { source: "控制台", target: "管电压", relation: "控制" },
+                { source: "控制台", target: "管电流", relation: "控制" },
+                { source: "控制台", target: "曝光时间", relation: "控制" },
+                { source: "自动曝光控制电路", target: "曝光时间", relation: "控制" },
+                { source: "限时电路", target: "曝光时间", relation: "控制" },
+                
+                // 特性关系
+                { source: "X射线", target: "穿透性", relation: "具有" },
+                { source: "X射线", target: "荧光作用", relation: "具有" },
+                { source: "X射线", target: "感光作用", relation: "具有" },
+                { source: "X射线", target: "电离效应", relation: "具有" },
+                { source: "X射线", target: "着色作用", relation: "具有" },
+                { source: "X射线", target: "韧致辐射", relation: "产生" },
+                { source: "X射线", target: "特征辐射", relation: "产生" },
+                { source: "X射线", target: "光电效应", relation: "产生" },
+                { source: "X射线", target: "康普顿效应", relation: "产生" },
+                { source: "X射线", target: "生物效应", relation: "具有" },
+                { source: "生物效应", target: "致癌效应", relation: "包含" },
+                { source: "生物效应", target: "遗传效应", relation: "包含" },
+                { source: "生物效应", target: "组织损伤", relation: "导致" },
+                
+                // 参数关系
+                { source: "X线质", target: "管电压", relation: "反映" },
+                { source: "X线质", target: "半价层", relation: "反映" },
+                { source: "X线量", target: "毫安秒", relation: "反映" },
+                { source: "毫安秒", target: "管电流", relation: "由...组成" },
+                { source: "毫安秒", target: "曝光时间", relation: "由...组成" },
+                { source: "焦点尺寸", target: "影像清晰度", relation: "影响" },
+                { source: "阳极转速", target: "热容量", relation: "影响" },
+                { source: "旋转阳极X线管", target: "焦点小", relation: "优点是" },
+                { source: "旋转阳极X线管", target: "负载功率大", relation: "优点是" },
+                { source: "固定阳极X线管", target: "结构简单", relation: "优点是" },
+                { source: "固定阳极X线管", target: "价格低", relation: "优点是" },
+                
+                // 发展关系
+                { source: "1895年", target: "气体X线管时代", relation: "开启" },
+                { source: "1910年", target: "热电子X线管时代", relation: "开启" },
+                { source: "1925年", target: "防电击设备时代", relation: "开启" },
+                { source: "1945年", target: "现代化控制时代", relation: "开启" },
+                { source: "现代化控制时代", target: "CT扫描", relation: "包含" },
+                { source: "现代化控制时代", target: "数字摄影", relation: "包含" }
+            ]
+        };
+
+        // 初始化图谱
+        function initGraph() {
+            const dom = document.getElementById('xray-graph');
+            myChart = echarts.init(dom);
+
+            const option = {
+                title: {
+                    text: 'X射线成像知识图谱',
+                    left: 'center',
+                    textStyle: { fontSize: 22, fontWeight: 'bold', color: '#333' }
+                },
+                tooltip: {
+                    trigger: 'item',
+                    formatter: (params) => {
+                        if (params.dataType === 'node') {
+                            return `<div style="padding: 8px;"><strong>${params.name}</strong><br>类型：${params.data.label}</div>`;
+                        } else {
+                            return `<div style="padding: 8px;"><strong>关系：</strong>${params.data.relation}</div>`;
+                        }
+                    },
+                    backgroundColor: 'rgba(255,255,255,0.9)',
+                    borderColor: '#42b983',
+                    borderWidth: 1,
+                    borderRadius: 6
+                },
+                legend: {
+                    data: [
+                        { name: '设备部件', icon: 'circle' },
+                        { name: '技术参数', icon: 'circle' },
+                        { name: '成像方式', icon: 'circle' },
+                        { name: '物理特性', icon: 'circle' },
+                        { name: '电路类型', icon: 'circle' },
+                        { name: '材料', icon: 'circle' },
+                        { name: '辐射效应', icon: 'circle' },
+                        { name: '发展阶段', icon: 'circle' }
+                    ],
+                    bottom: 20,
+                    left: 'center',
+                    textStyle: { fontSize: 14, color: '#666' },
+                    itemWidth: 12,
+                    itemHeight: 12,
+                    orient: 'horizontal',
+                    padding: [0, 0, 10, 0]
+                },
+                series: [{
+                    type: 'graph',
+                    layout: 'force',
+                    data: baseData.nodes,
+                    links: baseData.links,
+                    roam: true,
+                    label: {
+                        show: true,
+                        fontSize: 12,
+                        color: '#333',
+                        fontWeight: 500,
+                        formatter: '{b}'
+                    },
+                    lineStyle: {
+                        color: '#999',
+                        width: 1.5,
+                        curveness: 0.1,
+                        opacity: 0.8
+                    },
+                    emphasis: {
+                        focus: 'adjacency',
+                        lineStyle: {
+                            width: 3,
+                            color: '#42b983'
+                        },
+                        itemStyle: {
+                            shadowBlur: 10,
+                            shadowColor: 'rgba(66,185,131,0.3)'
+                        }
+                    },
+                    force: {
+                        repulsion: 450,
+                        edgeLength: 120,
+                        gravity: 0.15,
+                        layoutAnimation: true
+                    },
+                    categories: [
+                        { name: '设备部件', itemStyle: { color: '#42b983' } },
+                        { name: '技术参数', itemStyle: { color: '#1890ff' } },
+                        { name: '成像方式', itemStyle: { color: '#faad14' } },
+                        { name: '物理特性', itemStyle: { color: '#ff4d4f' } },
+                        { name: '电路类型', itemStyle: { color: '#722ed1' } },
+                        { name: '材料', itemStyle: { color: '#52c41a' } },
+                        { name: '辐射效应', itemStyle: { color: '#f5222d' } },
+                        { name: '发展阶段', itemStyle: { color: '#8c8c8c' } }
+                    ],
+                    click: function(params) {
+                        if (params.dataType === 'link') {
+                            // 显示关系详情
+                            document.getElementById('modalHead').textContent = params.data.source.name;
+                            document.getElementById('modalRelation').textContent = params.data.relation;
+                            document.getElementById('modalTail').textContent = params.data.target.name;
+                            document.getElementById('relationModal').classList.add('active');
+                        } else if (params.dataType === 'node') {
+                            // 点击节点自动搜索
+                            document.getElementById('searchInput').value = params.name;
+                            searchEntity(params.name);
+                        }
+                    }
+                }]
+            };
+
+            myChart.setOption(option);
+            window.addEventListener('resize', function() {
+                myChart.resize();
+            });
+        }
+
+        // 搜索实体
+        function searchEntity(keyword) {
+            if (!keyword) return;
+            
+            // 筛选包含关键词的节点和关联关系
+            const filteredNodes = baseData.nodes.filter(node => 
+                node.name.includes(keyword)
+            );
+            const filteredNodeNames = filteredNodes.map(node => node.name);
+            
+            const filteredLinks = baseData.links.filter(link => 
+                filteredNodeNames.includes(link.source.name) || filteredNodeNames.includes(link.target.name)
+            );
+            
+            // 更新图谱
+            myChart.setOption({
+                series: [{
+                    data: filteredNodes,
+                    links: filteredLinks
+                }]
+            });
+        }
+
+        // 按类型筛选
+        function filterByLabel(label) {
+            if (!label) {
+                // 显示所有节点
+                myChart.setOption({
+                    series: [{
+                        data: baseData.nodes,
+                        links: baseData.links
+                    }]
+                });
+                return;
+            }
+            
+            // 筛选指定类型的节点和关联关系
+            const filteredNodes = baseData.nodes.filter(node => node.label === label);
+            const filteredNodeNames = filteredNodes.map(node => node.name);
+            
+            const filteredLinks = baseData.links.filter(link => 
+                filteredNodeNames.includes(link.source.name) || filteredNodeNames.includes(link.target.name)
+            );
+            
+            // 更新图谱
+            myChart.setOption({
+                series: [{
+                    data: filteredNodes,
+                    links: filteredLinks
+                }]
+            });
+        }
+
+        // 事件绑定
+        document.addEventListener('DOMContentLoaded', function() {
+            // 初始化图谱
+            initGraph();
+            
+            // 搜索按钮点击事件
+            document.getElementById('searchBtn').addEventListener('click', function() {
+                const keyword = document.getElementById('searchInput').value.trim();
+                searchEntity(keyword);
+            });
+            
+            // 回车键搜索
+            document.getElementById('searchInput').addEventListener('keyup', function(e) {
+                if (e.key === 'Enter') {
+                    const keyword = this.value.trim();
+                    searchEntity(keyword);
+                }
+            });
+            
+            // 类型筛选事件
+            document.getElementById('labelSelect').addEventListener('change', function() {
+                const label = this.value;
+                filterByLabel(label);
+            });
+            
+            // 关闭弹窗事件
+            document.getElementById('closeModal').addEventListener('click', function() {
+                document.getElementById('relationModal').classList.remove('active');
+            });
+            
+            // 点击弹窗外部关闭
+            document.getElementById('relationModal').addEventListener('click', function(e) {
+                if (e.target === this) {
+                    this.classList.remove('active');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
